@@ -57,15 +57,19 @@ M0/M1 的模型脚本从项目根目录读取本地 `models/Qwen3-0.6B`，并使
 
 ### 性能结果
 
-整模型实验使用 Qwen3-0.6B、BF16 和三个短请求。A/B 固定调度策略，按相同调度步提交请求。整模型差值为 Triton 中位数减去 baseline 中位数。
+整模型实验使用 Qwen3-0.6B、BF16 和三个短请求。A/B 固定调度策略，按相同调度步提交请求。差值按 `Triton − baseline` 计算，负值表示 Triton 更快。
 
 | 测量范围 | 结果 |
 |---|---|
 | 独立算子 | 在 `1/2/14/17/18 × 1024` 五种形状上，配对差中位数均为负，节省约 9–27 µs/次 |
-| Eager decode forward | batch size 1 和 2 在正反两种运行顺序下均出现中位数上升，差值约 +0.36 至 +1.23 ms |
-| CUDA Graph decode forward | 两种 batch size、两种运行顺序的差值约 +10 至 +22 µs（0.1–0.3%），两组基本持平 |
+| 本地 WSL 2 · eager decode forward | batch size 1 和 2 在两种运行顺序下均出现中位数上升，差值约 +0.36 至 +1.23 ms |
+| 本地 WSL 2 · CUDA Graph decode forward | 两种 batch size、两种运行顺序的差值约 +10 至 +22 µs（0.1–0.3%） |
+| 云端 Linux / RTX 4090 · eager decode forward | batch size 1 / 2 的配对差中位数分别为 +386 / −187 µs，Triton 分别在 1/6 和 5/6 对中更快 |
+| 云端 Linux / RTX 4090 · CUDA Graph decode forward | batch size 1 / 2 的配对差中位数分别为 +1.5 / +2.0 µs（+0.08% / +0.09%），Triton 分别在 0/6 和 2/6 对中更快 |
 
-这组工作负载下，独立算子的收益未转化为可观察的整模型 decode 收益，因此 Triton 路径默认关闭。
+云端每种执行模式测量 6 对独立进程，交替运行顺序。每个进程先按轮取 decode forward 中位数，再取 5 轮的中位数。表中云端差值为 6 对进程差值的中位数。
+
+云端 eager 双行 decode 观察到小幅收益。启用 CUDA Graph 后，已测的两种 batch size 下整模型 decode forward 基本持平，因此 Triton 路径默认关闭。本地和云端的 GPU、驱动及软件栈存在差异，跨环境结果无法单独归因于 WSL。
 
 ### 复现 CUDA Graph A/B
 
